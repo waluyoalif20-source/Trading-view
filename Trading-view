@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Forex Web Trading Simulator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      width: 90%;
+      margin: auto;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    #tradingview-widget {
+      height: 500px;
+      margin-bottom: 16px;
+      background: #fff;
+      border: 1px solid #ddd;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .controls input, .controls button, .controls select {
+      padding: 10px;
+      font-size: 15px;
+    }
+    .controls button {
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+    }
+    .btn-buy { background: #2ecc71; color: #fff; }
+    .btn-sell { background: #e74c3c; color: #fff; }
+    .btn-close { background: #34495e; color: #fff; }
+    #log {
+      background: #fff;
+      padding: 10px;
+      border: 1px solid #ccc;
+      height: 220px;
+      overflow-y: auto;
+      font-family: "Courier New", monospace;
+    }
+    .log-entry {
+      margin-bottom: 6px;
+    }
+    .status {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .pill {
+      background: #eef3ff;
+      border: 1px solid #cfd9ff;
+      padding: 6px 10px;
+      border-radius: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Forex Web Trading Simulator</h1>
+
+    <div class="status">
+      <div class="pill">Symbol: <span id="symbol-pill">OANDA:EURUSD</span></div>
+      <div class="pill">Interval: <span id="interval-pill">1m</span></div>
+      <div class="pill">Open Positions: <span id="positions-count">0</span></div>
+    </div>
+
+    <div id="tradingview-widget">
+      <!-- TradingView Widget BEGIN -->
+      <div class="tradingview-widget-container">
+        <div id="tradingview_12345"></div>
+        <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+        <script type="text/javascript">
+          function initTV(symbol = "OANDA:EURUSD", interval = "1") {
+            if (window.tvWidget) {
+              // no-op for simple embed; reinit by replacing container
+              const container = document.getElementById("tradingview_12345");
+              container.innerHTML = "";
+            }
+            window.tvWidget = new TradingView.widget({
+              width: "100%",
+              height: 500,
+              symbol: symbol,
+              interval: interval,
+              timezone: "Etc/UTC",
+              theme: "light",
+              style: "1",
+              locale: "en",
+              toolbar_bg: "#f1f3f6",
+              enable_publishing: false,
+              hide_top_toolbar: false,
+              save_image: false,
+              container_id: "tradingview_12345"
+            });
+          }
+          document.addEventListener("DOMContentLoaded", () => initTV());
+        </script>
+      </div>
+      <!-- TradingView Widget END -->
+    </div>
+
+    <div class="controls">
+      <select id="symbol">
+        <option value="OANDA:EURUSD">EUR/USD</option>
+        <option value="OANDA:USDJPY">USD/JPY</option>
+        <option value="OANDA:GBPUSD">GBP/USD</option>
+        <option value="OANDA:AUDJPY">AUD/JPY</option>
+        <option value="OANDA:XAUUSD">XAU/USD (Gold)</option>
+      </select>
+
+      <select id="interval">
+        <option value="1">1m</option>
+        <option value="5">5m</option>
+        <option value="15">15m</option>
+        <option value="60">1h</option>
+        <option value="240">4h</option>
+      </select>
+
+      <input type="number" id="lot" placeholder="Lot (e.g. 1.0)" step="0.1" min="0.1" />
+      <input type="number" id="duration" placeholder="Duration (min)" step="1" min="1" />
+      <input type="number" id="sl" placeholder="Stop Loss (pips)" step="1" min="1" />
+      <input type="number" id="tp" placeholder="Take Profit (pips)" step="1" min="1" />
+
+      <button class="btn-buy" onclick="executeOrder('BUY')">Buy</button>
+      <button class="btn-sell" onclick="executeOrder('SELL')">Sell</button>
+      <button class="btn-close" onclick="closeAll()">Close All</button>
+    </div>
+
+    <div id="log"><strong>Transaction Log:</strong><br /></div>
+  </div>
+
+  <script>
+    const positions = [];
+
+    function appendLog(text) {
+      const log = document.getElementById("log");
+      const entry = document.createElement("div");
+      entry.className = "log-entry";
+      entry.textContent = text;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function updateStatus() {
+      document.getElementById("positions-count").textContent = positions.length;
+      document.getElementById("symbol-pill").textContent = document.getElementById("symbol").value;
+      const intervalMap = { "1": "1m", "5": "5m", "15": "15m", "60": "1h", "240": "4h" };
+      document.getElementById("interval-pill").textContent = intervalMap[document.getElementById("interval").value] || "1m";
+    }
+
+    function getTimestamp() {
+      const now = new Date();
+      return now.toLocaleString();
+    }
+
+    function executeOrder(type) {
+      const symbol = document.getElementById("symbol").value;
+      const interval = document.getElementById("interval").value;
+      const lot = parseFloat(document.getElementById("lot").value);
+      const duration = parseInt(document.getElementById("duration").value, 10);
+      const sl = parseInt(document.getElementById("sl").value || "0", 10);
+      const tp = parseInt(document.getElementById("tp").value || "0", 10);
+
+      if (!lot || lot <= 0 || !duration || duration <= 0) {
+        alert("Please enter valid lot size and duration.");
+        return;
+      }
+
+      // Simulasi harga entry (placeholder)
+      const entryPrice = simulatePrice(symbol);
+
+      const pos = {
+        id: Math.random().toString(36).slice(2),
+        symbol,
+        type,
+        lot,
+        entryPrice,
+        openTime: Date.now(),
+        durationMin: duration,
+        slPips: sl,
+        tpPips: tp
+      };
+      positions.push(pos);
+
+      appendLog(`[${getTimestamp()}] ORDER ${type} ${symbol} | Lot: ${lot} | Entry: ${entryPrice.toFixed(5)} | Dur: ${duration}m | SL: ${sl || '-'} pips | TP: ${tp || '-'} pips`);
+      updateStatus();
+
+      // Jadwalkan evaluasi posisi berdasarkan durasi
+      setTimeout(() => evaluatePosition(pos.id), duration * 60 * 1000);
+    }
+
+    function simulatePrice(symbol) {
+      // Generator harga sederhana per simbol (mock)
+      const base = {
+        "OANDA:EURUSD": 1.09000,
+        "OANDA:USDJPY": 142.000,
+        "OANDA:GBPUSD": 1.26500,
+        "OANDA:AUDJPY": 96.000,
+        "OANDA:XAUUSD": 2400.00
+      }[symbol] || 1.00000;
+
+      const noise = (Math.random() - 0.5) * 0.002; // ~0.2% fluktuasi
+      return base * (1 + noise);
+    }
+
+    function pipValue(symbol) {
+      // Pip size per simbol (simplified)
+      const pipSizes = {
+        "OANDA:EURUSD": 0.0001,
+        "OANDA:GBPUSD": 0.0001,
+        "OANDA:XAUUSD": 0.1,
+        "OANDA:USDJPY": 0.01,
+        "OANDA:AUDJPY": 0.01
+      };
+      return pipSizes[symbol] || 0.0001;
+    }
+
+    function evaluatePosition(id) {
+      const idx = positions.findIndex(p => p.id === id);
+      if (idx === -1) return;
+
+      const pos = positions[idx];
+
+      // Simulasi harga exit
+      const exitPrice = simulatePrice(pos.symbol);
+
+      // Hitung P/L sederhana berbasis pips dan lot (mock)
+      const pip = pipValue(pos.symbol);
+      const pipsMoved = (exitPrice - pos.entryPrice) / pip * (pos.type === "BUY" ? 1 : -1);
+
+      // Terapkan SL/TP jika diisi
+      let resultPips = pipsMoved;
+      if (pos.tpPips && resultPips >= pos.tpPips) resultPips = pos.tpPips;
+      if (pos.slPips && resultPips <= -pos.slPips) resultPips = -pos.slPips;
+
+      const pnl = resultPips * pos.lot; // Sederhana, bukan nilai uang nyata
+
+      appendLog(`[${getTimestamp()}] CLOSE ${pos.type} ${pos.symbol} | Entry: ${pos.entryPrice.toFixed(5)} | Exit: ${exitPrice.toFixed(5)} | Δ: ${resultPips.toFixed(1)} pips | Lot: ${pos.lot} | P/L: ${pnl.toFixed(2)}`);
+      positions.splice(idx, 1);
+      updateStatus();
+    }
+
+    function closeAll() {
+      // Tutup semua posisi segera dengan harga simulasi saat ini
+      while (positions.length) {
+        const pos = positions[0];
+        const exitPrice = simulatePrice(pos.symbol);
+        const pip = pipValue(pos.symbol);
+        const pipsMoved = (exitPrice - pos.entryPrice) / pip * (pos.type === "BUY" ? 1 : -1);
+        const pnl = pipsMoved * pos.lot;
+
+        appendLog(`[${getTimestamp()}] FORCE CLOSE ${pos.type} ${pos.symbol} | Entry: ${pos.entryPrice.toFixed(5)} | Exit: ${exitPrice.toFixed(5)} | Δ: ${pipsMoved.toFixed(1)} pips | Lot: ${pos.lot} | P/L: ${pnl.toFixed(2)}`);
+        positions.splice(0, 1);
+      }
+      updateStatus();
+    }
+
+    // Ubah simbol/interval chart sesuai pilihan
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("symbol").addEventListener("change", (e) => {
+        const symbol = e.target.value;
+        initTV(symbol, document.getElementById("interval").value);
+        updateStatus();
+      });
+      document.getElementById("interval").addEventListener("change", (e) => {
+        const interval = e.target.value;
+        initTV(document.getElementById("symbol").value, interval);
+        updateStatus();
+      });
+      updateStatus();
+    });
+  </script>
+</body>
+</html>
